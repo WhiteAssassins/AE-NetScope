@@ -59,7 +59,7 @@ questions:
             private: true
         - variable: session_secret
           label: Session Secret
-          description: Random secret used to sign AE NetScope sessions. Use at least 32 random characters. Changing it signs everyone out. Without the dedicated encryption keys below, it also protects encrypted data and backups, so keep it stable.
+          description: "Random secret used to sign AE NetScope sessions. Use at least 32 random characters. Changing it signs everyone out. Without the dedicated encryption keys below, it also protects encrypted data and backups, so keep it stable."
           schema:
             type: string
             min_length: 32
@@ -68,49 +68,49 @@ questions:
             private: true
         - variable: initial_setup_token
           label: Initial Setup Token (Optional)
-          description: One-time token for creating the first administrator, at least 16 characters. Leave empty to use a token derived from the Session Secret; the app prints it in its logs (Apps > AE NetScope > Logs) until the first administrator exists.
+          description: "One-time token for creating the first administrator, at least 16 characters. Leave empty to use a token derived from the Session Secret; the app prints it in its logs (Apps > AE NetScope > Logs) until the first administrator exists."
           schema:
             type: string
             default: ""
             private: true
         - variable: data_encryption_key
           label: Data Encryption Key (Optional)
-          description: Key for sensitive inventory fields, at least 32 random characters. Recommended. If data was already encrypted without it, put the previous Session Secret in Data Decryption Fallback Keys until the app has restarted once.
+          description: "Key for sensitive inventory fields, at least 32 random characters. Recommended. If data was already encrypted without it, put the previous Session Secret in Data Decryption Fallback Keys until the app has restarted once."
           schema:
             type: string
             default: ""
             private: true
         - variable: data_decryption_fallback_keys
           label: Data Decryption Fallback Keys (Optional)
-          description: Comma-separated previous data keys, used only to read and re-encrypt older values. Remove them after the app has restarted once.
+          description: "Comma-separated previous data keys, used only to read and re-encrypt older values. Remove them after the app has restarted once."
           schema:
             type: string
             default: ""
             private: true
         - variable: mfa_encryption_key
           label: MFA Encryption Key (Optional)
-          description: Key for authenticator (TOTP) secrets. Recommended. Older secrets encrypted with the Session Secret are still read and re-encrypted at startup.
+          description: "Key for authenticator (TOTP) secrets. Recommended. Older secrets encrypted with the Session Secret are still read and re-encrypted at startup."
           schema:
             type: string
             default: ""
             private: true
         - variable: mfa_decryption_fallback_keys
           label: MFA Decryption Fallback Keys (Optional)
-          description: Comma-separated previous MFA keys, used only to read and re-encrypt older authenticator secrets.
+          description: "Comma-separated previous MFA keys, used only to read and re-encrypt older authenticator secrets."
           schema:
             type: string
             default: ""
             private: true
         - variable: backup_encryption_key
           label: Backup Encryption Key (Optional)
-          description: Key for encrypted backups, at least 32 random characters. Recommended. Keep it stable: existing backups need it.
+          description: "Key for encrypted backups, at least 32 random characters. Recommended. Keep it stable: existing backups need it."
           schema:
             type: string
             default: ""
             private: true
         - variable: backup_decryption_fallback_keys
           label: Backup Decryption Fallback Keys (Optional)
-          description: Comma-separated previous backup keys. Backups made before setting a dedicated key need the previous Session Secret here to be restored.
+          description: "Comma-separated previous backup keys. Backups made before setting a dedicated key need the previous Session Secret here to be restored."
           schema:
             type: string
             default: ""
