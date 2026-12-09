@@ -1,14 +1,6 @@
-import pytest
-from httpx import ASGITransport, AsyncClient
-from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 import app.models  # noqa: F401
-from app.core.security import hash_password
-from app.db.base import Base
-from app.db.session import get_session
-from app.main import app
 from app.models.inventory import IpAddress, NetworkInterface
-from app.models.user import User
 from app.services.inventory import ip_address_state, network_usable_hosts
 
 
@@ -32,43 +24,6 @@ def test_ip_address_state() -> None:
         IpAddress(address="10.0.0.12", assignment_type="static"),
         interface,
     ) == "active"
-
-
-@pytest.fixture()
-async def empty_inventory_client():
-    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
-    session_factory = async_sessionmaker(engine, expire_on_commit=False)
-
-    async with engine.begin() as connection:
-        await connection.run_sync(Base.metadata.create_all)
-
-    async with session_factory() as session:
-        session.add(
-            User(
-                email="admin@example.com",
-                username="admin",
-                password_hash=hash_password("correct-password"),
-                role="admin",
-                must_change_password=False,
-            )
-        )
-        await session.commit()
-
-    async def override_session():
-        async with session_factory() as session:
-            yield session
-
-    app.dependency_overrides[get_session] = override_session
-
-    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-        login = await client.post(
-            "/api/auth/login",
-            json={"email": "admin@example.com", "password": "correct-password"},
-        )
-        yield client, login.json()["csrf_token"]
-
-    app.dependency_overrides.clear()
-    await engine.dispose()
 
 
 async def test_empty_csv_export_still_has_valid_csv_response(empty_inventory_client) -> None:

@@ -691,6 +691,13 @@ async def ip_addresses_outside_network(
     ]
 
 
+async def ip_addresses_in_network(session: AsyncSession, network_id: int) -> list[str]:
+    addresses = await session.scalars(
+        select(IpAddress.address).where(IpAddress.network_id == network_id)
+    )
+    return list(addresses)
+
+
 def is_network_or_broadcast_address(address: str, cidr: str) -> bool:
     """Whether an address is the network or broadcast address of an IPv4 subnet.
 
