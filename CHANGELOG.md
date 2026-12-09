@@ -6,6 +6,9 @@ All notable changes to AE NetScope will be documented in this file.
 
 ### Security
 
+- Showed the detailed health status, with dependency error names and the environment, only to administrators. Other users, and administrators who still have to change their password, get the same summary as the sign-in screen.
+- Stopped reporting the environment (`APP_ENV`) in the public health summary.
+- Removed the unused `require_role` dependency, which skipped integration token scopes.
 - Stopped accepting `SESSION_SECRET` as the initial setup token. Without `INITIAL_SETUP_TOKEN`, AE NetScope now derives a one-time token from the session secret and prints it in the application log at startup while no administrator exists, or with `python -m app.setup_token_cli`. The session secret, which also signs sessions and backs the encryption keys, is no longer typed into a browser.
 - Added optional TrueNAS questions for the initial setup token and for dedicated data, MFA and backup encryption keys with their fallback keys, so changing the Session Secret no longer has to make encrypted data and backups unreadable.
 - Warned at startup, outside local development, when encryption keys still fall back to `SESSION_SECRET`.

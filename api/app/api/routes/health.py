@@ -6,6 +6,7 @@ from sqlalchemy import text
 
 from app.api.deps import CurrentUser
 from app.core.config import settings
+from app.core.permissions import role_has_permission
 from app.core.redis import redis_ping
 from app.core.version import project_version, release_channel
 from app.db.session import SessionLocal
@@ -42,8 +43,14 @@ async def public_summary() -> dict[str, object]:
 
 
 @router.get("/health/status")
-async def detailed_status(_: CurrentUser) -> dict[str, object]:
-    return await collect_health_status()
+async def detailed_status(current_user: CurrentUser) -> dict[str, object]:
+    health_status = await collect_health_status()
+    # Exception names and the environment are for administrators.
+    if current_user.must_change_password or not role_has_permission(
+        current_user.role, "settings:manage"
+    ):
+        return sanitize_health_status(health_status)
+    return health_status
 
 
 async def collect_health_status() -> dict[str, object]:
@@ -148,4 +155,5 @@ def sanitize_health_status(health_status: dict[str, object]) -> dict[str, object
                 "message_code": raw_check.get("message_code"),
                 "latency_ms": raw_check.get("latency_ms"),
             }
-    return {**health_status, "checks": public_checks}
+    public_status = {key: value for key, value in health_status.items() if key != "environment"}
+    return {**public_status, "checks": public_checks}
