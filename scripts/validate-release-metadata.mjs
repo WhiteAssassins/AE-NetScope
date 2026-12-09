@@ -85,6 +85,23 @@ expectIncludes(
 const compose = readText("compose.yaml");
 expectIncludes("compose image tag", compose, `image: ${image}`);
 
+const truenasApp = "truenas/ix-dev/community/ae-netscope";
+const truenasAppYaml = readText(`${truenasApp}/app.yaml`);
+expectEqual(
+  "TrueNAS app_version",
+  matchFirst("TrueNAS app_version", truenasAppYaml, /^app_version: (\S+)$/m),
+  version,
+);
+const truenasValues = readText(`${truenasApp}/ix_values.yaml`);
+const truenasImageTag = matchFirst(
+  "TrueNAS image tag",
+  truenasValues,
+  /repository: ghcr\.io\/whiteassassins\/ae-netscope\s+tag: "?([^"@\s]+)/,
+);
+expectEqual("TrueNAS image tag", truenasImageTag, tag);
+expectIncludes("TrueNAS staging README", readText("truenas/README.md"), image);
+expectIncludes("TrueNAS app README", readText(`${truenasApp}/README.md`), tag);
+
 const readme = readText("README.md");
 expectIncludes("README current release notes", readme, `RELEASE_NOTES_${tag}.md`);
 expectIncludes("README container image", readme, image);

@@ -6,10 +6,11 @@ The official TrueNAS catalog does not read app definitions from this repository.
 
 ## Current Target
 
-- AE NetScope image: `ghcr.io/whiteassassins/ae-netscope:v0.1.9-alpha`
-- App version: `0.1.9-alpha`
+- AE NetScope image: `ghcr.io/whiteassassins/ae-netscope:v0.3.4-alpha` (pinned by digest in `ix_values.yaml`)
+- App version: `0.3.4-alpha`
+- TrueNAS apps library: `2.3.22`
 - TrueNAS train target: `community`
-- Runtime dependencies: PostgreSQL 18 and Redis 8
+- Runtime dependencies: PostgreSQL 18 and Valkey 9 (Redis-compatible)
 - Default web port: `30080`
 
 ## Important Notes
@@ -18,6 +19,9 @@ The official TrueNAS catalog does not read app definitions from this repository.
 - Redis is configured as an internal service with password authentication.
 - Secrets are exposed as private TrueNAS questions and must not be hardcoded.
 - The app uses the published GHCR image, not a local build.
+- Every image is pinned by tag and digest, the same way the official catalog does.
+- The app runs as the user and group chosen in **User and Group Configuration** (568:568 by default). That user needs write access to the pre-migration backup storage. With a host path, enable **Automatic Permissions** or give the dataset to that user; otherwise the app refuses to run migrations instead of writing backups to temporary storage.
+- `npm run release:check` fails when `app_version` or the image tag do not match `VERSION`. When preparing a release, update both, then add the image digest once the release image is published.
 
 ## First Setup
 
