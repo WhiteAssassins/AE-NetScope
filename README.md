@@ -288,7 +288,7 @@ Then open:
 http://127.0.0.1:8080
 ```
 
-On a fresh Docker installation, enter `INITIAL_SETUP_TOKEN` in the setup screen before creating the first administrator. Existing installations are marked as already configured by the migration and do not repeat setup. Managed installations that already provide a strong random `SESSION_SECRET` may use that value as the setup token when no dedicated installation token is available.
+On a fresh Docker installation, enter `INITIAL_SETUP_TOKEN` in the setup screen before creating the first administrator. Existing installations are marked as already configured by the migration and do not repeat setup. When `INITIAL_SETUP_TOKEN` is not set and `SESSION_SECRET` is a strong random value, AE NetScope derives a one-time setup token from it and prints it in the application log at startup while no administrator exists. The session secret itself is never accepted as the setup token. To print the token from a shell inside the container, run `python -m app.setup_token_cli`.
 
 Surrounding spaces in a pasted token are ignored. The administrator email may use a local network domain such as `admin@truenas.local` or `admin@nas.home.arpa`. See [First setup troubleshooting](#first-setup-troubleshooting) if the setup screen reports an error.
 
@@ -346,12 +346,13 @@ Do not run `docker compose -p ae-netscope-smoke down -v` unless the smoke data s
 
 ### TrueNAS SCALE First Setup
 
-The TrueNAS app has no separate installation token field. When `INITIAL_SETUP_TOKEN` is not set, AE NetScope uses the app's **Session Secret** as the initial setup token.
+Use the **Initial Setup Token** you entered when installing the app. If you left it empty, AE NetScope derives a one-time token from the **Session Secret** and prints it in the app log; the Session Secret itself does not work as the setup token.
 
-1. Open **Apps**, select **AE NetScope**, and choose **Edit**.
-2. Copy the **Session Secret** you entered when installing the app.
-3. Open the AE NetScope web UI and paste it into **Initial setup token**.
-4. Enter the administrator email, username, and a password of at least 12 characters.
+1. If you set **Initial Setup Token**, use that value. Otherwise open **Apps**, select **AE NetScope**, open **Logs** for the `ae-netscope` container, and copy the token from the line `AE NetScope initial setup is pending. Enter this one-time setup token on the setup screen: setup-...`.
+2. Open the AE NetScope web UI and paste it into **Initial setup token**.
+3. Enter the administrator email, username, and a password of at least 12 characters.
+
+The TrueNAS app also offers optional **Data**, **MFA** and **Backup Encryption Key** fields. Set them so that changing the Session Secret later only signs everyone out. Without them, those keys fall back to the Session Secret, and changing it makes encrypted fields, authenticator secrets and backups unreadable. Adding a dedicated key to an existing installation is safe: values and backups encrypted before are still read with the keys they used, and startup re-encrypts existing values with the new key. Restart once with the old Session Secret still in place before changing it. Backup files are not re-encrypted: if you then change the Session Secret, put the old one in **Backup Decryption Fallback Keys** and keep it there for as long as you may need backups made before the dedicated keys. Otherwise the **Decryption Fallback Keys** fields are only needed when replacing one dedicated key with another.
 
 The setup token is only needed once. After the first administrator exists, the setup screen is no longer shown.
 
@@ -361,7 +362,7 @@ The setup screen explains why setup failed. The same reason appears in the brows
 
 | Status | Message | What to do |
 | --- | --- | --- |
-| `403` | The initial setup token is not valid. | Use `INITIAL_SETUP_TOKEN`, or on TrueNAS SCALE the app's Session Secret. |
+| `403` | The initial setup token is not valid. | Use `INITIAL_SETUP_TOKEN`, or the token printed in the app log at startup. The session secret itself is not accepted. |
 | `422` | Enter a valid administrator email address, username, or password. | Use a username of at least two characters and a password of at least 12. Local network domains such as `.local` and `.home.arpa` are accepted; `.test` and `localhost` are not. |
 | `429` | Too many attempts. | Setup allows three attempts per minute. Wait a minute and try again. |
 | `503` | The service is not ready yet. | The app cannot reach Redis yet, or maintenance mode is active. Check that the app's services are running. |
