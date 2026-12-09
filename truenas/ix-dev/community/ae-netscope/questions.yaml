@@ -103,14 +103,14 @@ questions:
             private: true
         - variable: backup_encryption_key
           label: Backup Encryption Key (Optional)
-          description: "Key for encrypted backups, at least 32 random characters. Recommended. Keep it stable: backups made with it need it. Backups made before it was set stay restorable."
+          description: "Key for encrypted backups, at least 32 random characters. Recommended. Keep it stable: backups made with it need it. Backups made before it was set stay restorable while the Session Secret is unchanged."
           schema:
             type: string
             default: ""
             private: true
         - variable: backup_decryption_fallback_keys
           label: Backup Decryption Fallback Keys (Optional)
-          description: "Comma-separated previous dedicated backup keys, needed to restore backups made with an older backup key."
+          description: "Comma-separated previous backup keys, needed to restore backups made with an older backup key. If you change the Session Secret, keep the old one here while you may need older backups: backup files are not re-encrypted."
           schema:
             type: string
             default: ""
