@@ -20,6 +20,7 @@ class MemoryRedis:
 
     def __init__(self) -> None:
         self.values: dict[str, int] = {}
+        self.expiries: dict[str, int] = {}
 
     async def get(self, key: str) -> str | None:
         value = self.values.get(key)
@@ -29,11 +30,20 @@ class MemoryRedis:
         self.values[key] = self.values.get(key, 0) + 1
         return self.values[key]
 
-    async def expire(self, key: str, seconds: int) -> None:
-        return None
+    async def expire(self, key: str, seconds: int, nx: bool = False) -> bool:
+        if key not in self.values or (nx and key in self.expiries):
+            return False
+        self.expiries[key] = seconds
+        return True
 
     async def delete(self, *keys: str) -> int:
+        for key in keys:
+            self.expiries.pop(key, None)
         return sum(self.values.pop(key, None) is not None for key in keys)
+
+    def pipeline(self, transaction: bool = True) -> "MemoryPipeline":
+        assert transaction, "the lockout counter must be updated in a transaction"
+        return MemoryPipeline(self)
 
     async def scan_iter(self, match: str | None = None):
         prefix = (match or "").rstrip("*")
@@ -43,6 +53,33 @@ class MemoryRedis:
 
     async def aclose(self) -> None:
         return None
+
+
+class MemoryPipeline:
+    def __init__(self, redis: MemoryRedis) -> None:
+        self.redis = redis
+        self.commands: list[tuple[str, tuple, dict]] = []
+
+    async def __aenter__(self) -> "MemoryPipeline":
+        return self
+
+    async def __aexit__(self, *exc_info) -> None:
+        self.commands.clear()
+
+    def incr(self, key: str) -> "MemoryPipeline":
+        self.commands.append(("incr", (key,), {}))
+        return self
+
+    def expire(self, key: str, seconds: int, nx: bool = False) -> "MemoryPipeline":
+        self.commands.append(("expire", (key, seconds), {"nx": nx}))
+        return self
+
+    async def execute(self) -> list:
+        results = [
+            await getattr(self.redis, name)(*args, **kwargs) for name, args, kwargs in self.commands
+        ]
+        self.commands.clear()
+        return results
 
 
 @pytest.fixture
@@ -173,9 +210,7 @@ async def test_password_change_removes_passkeys(accounts) -> None:
 async def test_admin_password_reset_removes_passkeys(accounts) -> None:
     await add_passkey(accounts, "operator@example.com")
     async with client_from("10.0.0.1") as admin:
-        csrf = (await login(admin, "admin@example.com", "admin-password-123")).json()[
-            "csrf_token"
-        ]
+        csrf = (await login(admin, "admin@example.com", "admin-password-123")).json()["csrf_token"]
         users = (await admin.get("/api/users")).json()
         operator_id = next(item["id"] for item in users if item["email"] == "operator@example.com")
         reset = await admin.post(
@@ -289,17 +324,63 @@ async def test_recovery_command_restores_access_without_mfa(accounts, memory_red
     await add_passkey(accounts, "admin@example.com")
     monkeypatch.setattr(account_recovery_cli, "SessionLocal", accounts)
 
-    temporary_password = await account_recovery_cli.recover_account(" ADMIN@example.com ")
-    assert temporary_password
-    assert await account_recovery_cli.recover_account("nobody@example.com") is None
+    new_password = "recovered-admin-passphrase"
+    assert await account_recovery_cli.recover_account(" ADMIN@example.com ", new_password)
+    assert not await account_recovery_cli.recover_account("nobody@example.com", new_password)
+    with pytest.raises(ValueError):
+        await account_recovery_cli.recover_account("admin@example.com", "   short    ")
 
     async with accounts() as session:
         admin = await session.scalar(select(User).where(User.email == "admin@example.com"))
         assert admin.is_active is True
         assert admin.totp_enabled is False
         assert admin.totp_secret_encrypted is None
-        assert admin.must_change_password is True
-        assert verify_password(temporary_password, admin.password_hash)
+        assert admin.must_change_password is False
+        assert verify_password(new_password, admin.password_hash)
     assert await passkey_count(accounts, "admin@example.com") == 0
     async with client_from("192.168.1.20") as owner:
-        assert (await login(owner, "admin@example.com", temporary_password)).status_code == 200
+        assert (await login(owner, "admin@example.com", new_password)).status_code == 200
+
+
+def test_recovery_command_reads_the_password_without_printing_it(monkeypatch, capsys):
+    import io
+
+    from app import account_recovery_cli
+
+    received = {}
+
+    async def fake_recover(email: str, password: str) -> bool:
+        received.update(email=email, password=password)
+        return True
+
+    monkeypatch.setattr(account_recovery_cli, "recover_account", fake_recover)
+    monkeypatch.setattr("sys.stdin", io.StringIO("recovered-admin-passphrase\n"))
+
+    assert account_recovery_cli.main(["--email", "admin@example.com", "--password-stdin"]) == 0
+    assert received == {"email": "admin@example.com", "password": "recovered-admin-passphrase"}
+    output = capsys.readouterr()
+    assert "recovered-admin-passphrase" not in output.out + output.err
+
+    monkeypatch.setattr("sys.stdin", io.StringIO("short\n"))
+    assert account_recovery_cli.main(["--email", "admin@example.com", "--password-stdin"]) == 2
+
+    answers = iter(["recovered-admin-passphrase", "something-else-entirely"])
+    monkeypatch.setattr(account_recovery_cli.getpass, "getpass", lambda prompt: next(answers))
+    assert account_recovery_cli.main(["--email", "admin@example.com"]) == 2
+
+
+async def test_every_source_counter_expires(memory_redis):
+    from app.core import login_lockout
+
+    # A counter left without an expiry, e.g. by an interrupted older write.
+    stale_key = login_lockout._source_key("admin@example.com", "203.0.113.9")
+    memory_redis.values[stale_key] = 3
+
+    await login_lockout.record_source_failure("admin@example.com", "203.0.113.9")
+    await login_lockout.record_source_failure("viewer@example.com", "203.0.113.9")
+
+    assert memory_redis.values[stale_key] == 4
+    assert set(memory_redis.expiries) == set(memory_redis.values)
+    assert all(
+        seconds == settings.auth_lockout_minutes * 60 for seconds in memory_redis.expiries.values()
+    )

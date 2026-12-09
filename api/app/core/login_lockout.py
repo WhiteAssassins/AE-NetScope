@@ -63,9 +63,13 @@ async def record_source_failure(email: str, ip_address: str | None) -> None:
     key = _source_key(email, ip_address)
     redis = get_redis_client()
     try:
-        current = await redis.incr(key)
-        if current == 1:
-            await redis.expire(key, settings.auth_lockout_minutes * 60)
+        # One MULTI transaction: the counter never exists without an expiry, so a
+        # dropped connection cannot leave a source locked out for good. NX also gives
+        # an expiry to a counter left without one (Redis 7+ / Valkey).
+        async with redis.pipeline(transaction=True) as pipe:
+            pipe.incr(key)
+            pipe.expire(key, settings.auth_lockout_minutes * 60, nx=True)
+            await pipe.execute()
     except RedisError as exc:
         _unavailable(exc)
     finally:

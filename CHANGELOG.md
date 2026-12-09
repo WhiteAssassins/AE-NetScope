@@ -13,7 +13,7 @@ All notable changes to AE NetScope will be documented in this file.
 
 ### Added
 
-- `python -m app.account_recovery_cli --email <email>` recovers an account from the server when no administrator can sign in, for example after losing the only administrator's authenticator.
+- `python -m app.account_recovery_cli --email <email>` recovers an account from the server when no administrator can sign in, for example after losing the only administrator's authenticator. It asks for the new password instead of printing one.
 
 ## v0.3.4-alpha - 2026-11-18
 

@@ -25,11 +25,31 @@ class OfflineRedis:
     def scan_iter(self, match: str | None = None):
         raise RedisError("Redis disabled for isolated tests.")
 
-    async def expire(self, key: str, seconds: int) -> None:
+    async def expire(self, key: str, seconds: int, nx: bool = False) -> None:
         return None
+
+    def pipeline(self, transaction: bool = True) -> "OfflinePipeline":
+        return OfflinePipeline()
 
     async def aclose(self) -> None:
         return None
+
+
+class OfflinePipeline:
+    async def __aenter__(self) -> "OfflinePipeline":
+        return self
+
+    async def __aexit__(self, *exc_info) -> None:
+        return None
+
+    def incr(self, key: str) -> "OfflinePipeline":
+        return self
+
+    def expire(self, key: str, seconds: int, nx: bool = False) -> "OfflinePipeline":
+        return self
+
+    async def execute(self) -> list:
+        raise RedisError("Redis disabled for isolated tests.")
 
 
 @pytest.fixture(autouse=True)

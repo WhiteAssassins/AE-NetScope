@@ -811,7 +811,7 @@ If no administrator can sign in, for example because the only administrator lost
 python -m app.account_recovery_cli --email admin@example.com
 ```
 
-It reactivates the account, prints a temporary password that must be changed at the next sign-in, turns off TOTP, removes passkeys, signs the account out everywhere, revokes its integration tokens and clears its lockout. The reset is recorded in the audit history.
+It asks twice for a new password (at least 12 characters) and never prints it; use `--password-stdin` to pass it on standard input instead. It then reactivates the account, turns off TOTP, removes passkeys, signs the account out everywhere, revokes its integration tokens and clears its lockout. The reset is recorded in the audit history.
 
 ## Contributing
 
