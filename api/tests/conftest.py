@@ -16,6 +16,15 @@ class OfflineRedis:
     async def incr(self, key: str) -> int:
         raise RedisError("Redis disabled for isolated tests.")
 
+    async def get(self, key: str) -> str | None:
+        raise RedisError("Redis disabled for isolated tests.")
+
+    async def delete(self, *keys: str) -> int:
+        raise RedisError("Redis disabled for isolated tests.")
+
+    def scan_iter(self, match: str | None = None):
+        raise RedisError("Redis disabled for isolated tests.")
+
     async def expire(self, key: str, seconds: int) -> None:
         return None
 
@@ -27,6 +36,7 @@ class OfflineRedis:
 def isolate_external_services(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(settings, "redis_rate_limit_fail_open", True)
     monkeypatch.setattr("app.core.rate_limit.get_redis_client", lambda: OfflineRedis())
+    monkeypatch.setattr("app.core.login_lockout.get_redis_client", lambda: OfflineRedis())
     yield
     app.dependency_overrides.clear()
 
