@@ -1,6 +1,8 @@
 groups:
   - name: AE NetScope Configuration
     description: Configure AE NetScope
+  - name: User and Group Configuration
+    description: Configure user and group for AE NetScope
   - name: Network Configuration
     description: Configure network settings for AE NetScope
   - name: Storage Configuration
@@ -137,27 +139,22 @@ questions:
           schema:
             type: boolean
             default: false
-        - variable: redis_rate_limit_fail_open
-          label: Allow Requests If Redis Rate Limit Fails
-          description: If enabled, rate-limited endpoints remain available when Redis is temporarily unavailable.
-          schema:
-            type: boolean
-            default: false
         - variable: max_import_json_bytes
           label: Max Import JSON Size
           schema:
             type: int
             default: 2000000
-            min: 1
+            min: 1024
             max: 20000000
             required: true
         - variable: session_ttl_seconds
           label: Session TTL Seconds
+          description: Maximum session lifetime in seconds, between 300 (5 minutes) and 604800 (7 days).
           schema:
             type: int
             default: 28800
             min: 300
-            max: 2592000
+            max: 604800
             required: true
         - variable: auth_rate_limit_per_minute
           label: Auth Rate Limit Per Minute
@@ -204,6 +201,29 @@ questions:
                       label: Value
                       schema:
                         type: string
+
+  - variable: run_as
+    label: ""
+    group: User and Group Configuration
+    schema:
+      type: dict
+      attrs:
+        - variable: user
+          label: User ID
+          description: The user id that AE NetScope runs as and that owns its backup files.
+          schema:
+            type: int
+            min: 568
+            default: 568
+            required: true
+        - variable: group
+          label: Group ID
+          description: The group id that AE NetScope runs as and that owns its backup files.
+          schema:
+            type: int
+            min: 568
+            default: 568
+            required: true
 
   - variable: network
     label: ""
@@ -467,38 +487,6 @@ questions:
                         type: boolean
                         default: false
                         show_if: [["acl_enable", "=", false]]
-        - variable: additional_storage
-          label: Additional Storage
-          schema:
-            type: list
-            default: []
-            items:
-              - variable: storageEntry
-                label: Storage Entry
-                schema:
-                  type: dict
-                  attrs:
-                    - variable: type
-                      label: Type
-                      schema:
-                        type: string
-                        required: true
-                        default: ix_volume
-                        enum:
-                          - value: host_path
-                            description: Host Path
-                          - value: ix_volume
-                            description: ixVolume
-                    - variable: read_only
-                      label: Read Only
-                      schema:
-                        type: boolean
-                        default: false
-                    - variable: mount_path
-                      label: Mount Path
-                      schema:
-                        type: path
-                        required: true
 
   - variable: labels
     label: ""

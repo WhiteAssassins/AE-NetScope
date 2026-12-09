@@ -17,6 +17,13 @@ run_pre_migration_backup() {
 
   backup_dir="${AE_NETSCOPE_MIGRATION_BACKUP_DIR:-/app/backups}"
   if ! mkdir -p "$backup_dir" 2>/dev/null || [ ! -w "$backup_dir" ]; then
+    if [ "${AE_NETSCOPE_REQUIRE_PERSISTENT_BACKUPS:-false}" = "true" ]; then
+      # A backup written to the container's temporary storage is lost when the
+      # container is recreated, so refuse to migrate without a persistent copy.
+      echo "Migration backup directory ${backup_dir} is not writable by user $(id -u):$(id -g)." >&2
+      echo "Give that user write access to the backup storage (for example, enable Automatic Permissions) and restart." >&2
+      return 1
+    fi
     fallback_backup_dir="${TMPDIR:-/tmp}/ae-netscope-migration-backups"
     echo "Migration backup directory ${backup_dir} is not writable; using ${fallback_backup_dir}." >&2
     mkdir -p "$fallback_backup_dir"

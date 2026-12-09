@@ -19,6 +19,16 @@ All notable changes to AE NetScope will be documented in this file.
 
 - `python -m app.account_recovery_cli --email <email>` recovers an account from the server when no administrator can sign in, for example after losing the only administrator's authenticator. It asks for the new password instead of printing one.
 
+### Fixed
+
+- Added the **User and Group Configuration** question to the TrueNAS app. The template already used it, so installing from the TrueNAS interface failed.
+- Moved the TrueNAS app to apps library `2.3.22`, the AE NetScope `v0.3.4-alpha` image, PostgreSQL `18.7`, Valkey `9.2.1` and the current TrueNAS helper images, all pinned by digest. It still installed `v0.1.9-alpha`.
+- Limited the TrueNAS **Session TTL** question to 7 days and **Max Import JSON Size** to at least 1024 bytes, the backend's limits. Larger or smaller values stopped the app from starting.
+- Removed the TrueNAS option to allow requests when Redis rate limiting fails, which always stopped the app from starting, and the **Additional Storage** question, which the template never mounted.
+- Refused to run migrations on TrueNAS when the pre-migration backup storage is not writable, instead of writing the backup to temporary container storage that is lost on restart.
+- Pointed inventory backups on TrueNAS at the persistent backup storage, and turned automatic updates off with the variable the backend actually reads.
+- Made `npm run release:check` fail when the TrueNAS `app_version`, image tag or READMEs do not match `VERSION`.
+
 ## v0.3.4-alpha - 2026-11-18
 
 ### Fixed

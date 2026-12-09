@@ -1,9 +1,12 @@
 import json
 import os
+import re
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
+import yaml
 
 from app.core.config import Settings
 
@@ -74,3 +77,84 @@ print(json.dumps(list(app.openapi()["paths"])))
     assert "/api/health/ready" in routes
     assert "/api/integrations/tokens" in routes
     assert "/mcp" not in routes
+
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+TRUENAS_APP = REPO_ROOT / "truenas" / "ix-dev" / "community" / "ae-netscope"
+
+
+def _load_yaml(path: Path):
+    return yaml.safe_load(path.read_text(encoding="utf-8"))
+
+
+def _question_paths(attrs, prefix=()):
+    """Return every value path the TrueNAS install form can produce."""
+    paths = {}
+    for item in attrs:
+        path = (*prefix, item["variable"])
+        paths[path] = item.get("schema", {})
+        schema = item.get("schema", {})
+        if schema.get("type") == "dict":
+            paths.update(_question_paths(schema.get("attrs", []), path))
+    return paths
+
+
+def _value_paths(values, prefix=()):
+    paths = set()
+    if isinstance(values, dict):
+        for key, value in values.items():
+            path = (*prefix, key)
+            paths.add(path)
+            paths.update(_value_paths(value, path))
+    return paths
+
+
+def test_truenas_template_only_reads_values_the_install_form_defines():
+    template = (TRUENAS_APP / "templates" / "docker-compose.yaml").read_text(encoding="utf-8")
+    questions = _question_paths(_load_yaml(TRUENAS_APP / "questions.yaml")["questions"])
+    ix_values = _value_paths(_load_yaml(TRUENAS_APP / "ix_values.yaml"))
+    defined = set(questions) | ix_values
+
+    used = set()
+    for match in re.finditer(r"values\.([a-z_][a-z0-9_]*(?:\.[a-z_][a-z0-9_]*)*)(\()?", template):
+        path = tuple(match.group(1).split("."))
+        # A trailing call such as `.rstrip(` is a string method, not a value.
+        used.add(path[:-1] if match.group(2) else path)
+    # Values the library resolves itself, or that the template only walks into.
+    library_paths = {("consts",), ("images",)}
+    missing = sorted(
+        ".".join(path)
+        for path in used
+        if path not in defined and path[:1] not in {p[:1] for p in library_paths}
+    )
+    assert missing == []
+
+
+@pytest.mark.parametrize(
+    ("question", "field"),
+    [
+        ("session_ttl_seconds", "session_ttl_seconds"),
+        ("max_import_json_bytes", "max_import_json_bytes"),
+    ],
+)
+def test_truenas_question_ranges_fit_backend_limits(question, field):
+    questions = _question_paths(_load_yaml(TRUENAS_APP / "questions.yaml")["questions"])
+    schema = questions[("ae_netscope", question)]
+    metadata = Settings.model_fields[field].metadata
+    lower = next(item.ge for item in metadata if hasattr(item, "ge"))
+    upper = next(item.le for item in metadata if hasattr(item, "le"))
+    assert lower <= schema["min"] <= schema["default"] <= schema["max"] <= upper
+
+
+def test_truenas_form_offers_no_option_that_blocks_startup():
+    questions = _question_paths(_load_yaml(TRUENAS_APP / "questions.yaml")["questions"])
+    # Fail-open rate limiting is refused outside local development.
+    assert ("ae_netscope", "redis_rate_limit_fail_open") not in questions
+
+
+def test_truenas_package_targets_current_release():
+    version = (REPO_ROOT / "VERSION").read_text(encoding="utf-8").strip()
+    app = _load_yaml(TRUENAS_APP / "app.yaml")
+    image_tag = _load_yaml(TRUENAS_APP / "ix_values.yaml")["images"]["image"]["tag"]
+    assert app["app_version"] == version
+    assert image_tag.split("@", 1)[0] == f"v{version}"

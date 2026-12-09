@@ -1,4 +1,6 @@
-app_version: 0.1.9-alpha
+annotations:
+  min_scale_version: 24.10.2.2
+app_version: 0.3.4-alpha
 capabilities: []
 categories:
 - networking
@@ -15,13 +17,14 @@ keywords:
 - network
 - sysadmin
 - ipam
-lib_version: 2.3.6
-lib_version_hash: 5067fd69a830797f96075fe2fe08aa41e2ec08d7c94cf5c6d6256690be7e06ae
+lib_version: 2.3.22
+lib_version_hash: 9e1c926d174eeac7c158a956a7aa3e2d87b01c2e99c733dd500f388468e95213
 maintainers:
 - email: admin@aewhitedevs.com
   name: AE White Devs
   url: https://aewhitedevs.com/
 name: ae-netscope
+risks: []
 run_as_context:
 - description: Container [ae-netscope] can run as any non-root user and group.
   gid: 568
@@ -44,4 +47,4 @@ sources:
 - https://github.com/users/WhiteAssassins/packages/container/package/ae-netscope
 title: AE NetScope
 train: community
-version: 1.0.2
+version: 1.1.0

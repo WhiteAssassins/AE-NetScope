@@ -48,7 +48,7 @@
 {% do c1.environment.add_env("REDIS_PORT", redis.get_port()) %}
 {% do c1.environment.add_env("REDIS_DB", 0) %}
 {% do c1.environment.add_env("REDIS_PASSWORD", values.ae_netscope.redis_password) %}
-{% do c1.environment.add_env("REDIS_RATE_LIMIT_FAIL_OPEN", values.ae_netscope.redis_rate_limit_fail_open) %}
+{% do c1.environment.add_env("REDIS_RATE_LIMIT_FAIL_OPEN", false) %}
 {% do c1.environment.add_env("SESSION_SECRET", values.ae_netscope.session_secret) %}
 {#- Only set when filled in, so values already given as additional environment variables keep working. #}
 {% for name in ["initial_setup_token", "data_encryption_key", "data_decryption_fallback_keys", "mfa_encryption_key", "mfa_decryption_fallback_keys", "backup_encryption_key", "backup_decryption_fallback_keys"] %}
@@ -75,7 +75,9 @@
 {% do c1.environment.add_env("AE_NETSCOPE_MIGRATION_RETRY_SECONDS", 2) %}
 {% do c1.environment.add_env("AE_NETSCOPE_PRE_MIGRATION_BACKUP", true) %}
 {% do c1.environment.add_env("AE_NETSCOPE_MIGRATION_BACKUP_DIR", "/app/backups") %}
-{% do c1.environment.add_env("AE_NETSCOPE_AUTO_UPDATE_ENABLED", false) %}
+{% do c1.environment.add_env("AE_NETSCOPE_REQUIRE_PERSISTENT_BACKUPS", true) %}
+{% do c1.environment.add_env("INVENTORY_BACKUP_DIR", "/app/backups") %}
+{% do c1.environment.add_env("AUTO_UPDATE_ENABLED", false) %}
 {% do c1.environment.add_user_envs(values.ae_netscope.additional_envs) %}
 
 {% if perm_container.has_actions() %}
