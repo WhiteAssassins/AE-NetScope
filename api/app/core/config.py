@@ -63,6 +63,7 @@ class Settings(BaseSettings):
 
     auth_rate_limit_per_minute: int = 5
     auth_failed_login_limit: int = 10
+    auth_account_failed_login_limit: int = Field(default=100, ge=1, le=100_000)
     auth_lockout_minutes: int = 15
 
     auto_update_enabled: bool = False

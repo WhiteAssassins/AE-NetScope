@@ -169,6 +169,7 @@ questions:
             required: true
         - variable: auth_failed_login_limit
           label: Failed Login Lockout Limit
+          description: Failed sign-ins allowed per account and source address before that address is locked out of the account.
           schema:
             type: int
             default: 10

@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 
 from app.api.deps import CurrentSession, CurrentUser, SessionCookie, SessionDep, require_csrf
 from app.core.config import settings
+from app.core.login_lockout import LoginLockoutUnavailableError
 from app.core.permissions import permissions_for_role
 from app.core.rate_limit import rate_limit
 from app.core.security import hash_password, verify_user_password
@@ -212,6 +213,12 @@ async def login(
     except AccountLockedError as exc:
         await session.commit()
         raise HTTPException(status_code=status.HTTP_423_LOCKED, detail=str(exc)) from exc
+    except LoginLockoutUnavailableError:
+        await session.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Rate limit service unavailable.",
+        ) from None
     except AuthError:
         await session.commit()
         raise HTTPException(

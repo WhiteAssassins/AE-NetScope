@@ -5,6 +5,7 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 
 from app.api.deps import CurrentSession, CurrentUser, SessionDep, require_csrf, require_permission
+from app.core.login_lockout import clear_account_failures
 from app.core.rate_limit import rate_limit
 from app.models.security import WebAuthnCredential
 from app.models.session import UserSession
@@ -26,6 +27,7 @@ from app.services.users import (
     get_user,
     list_user_sessions,
     list_users,
+    remove_user_passkeys,
     reset_managed_user_password,
     revoke_user_sessions,
     session_is_usable,
@@ -188,6 +190,13 @@ async def update_user_endpoint(
     if should_revoke_sessions:
         except_session_id = current_session.id if user.id == current_user.id else None
         await revoke_user_sessions(session, user, except_session_id=except_session_id)
+    if payload.clear_lock:
+        await clear_account_failures(user.email)
+        if user.email != previous_email:
+            await clear_account_failures(previous_email)
+    if payload.is_active is False and previous_active:
+        # As with DELETE: reactivating the account later must not bring old tokens back.
+        await revoke_integration_tokens(session, user)
 
     changed = (
         (user.email, user.username, user.role, user.is_active, user.must_change_password)
@@ -241,6 +250,9 @@ async def reset_user_password_endpoint(
     user, temporary_password = await reset_managed_user_password(session, user)
     await revoke_user_sessions(session, user)
     await revoke_integration_tokens(session, user)
+    # A reset usually recovers a compromised account; a passkey would bypass it.
+    await remove_user_passkeys(session, user)
+    await clear_account_failures(user.email)
     await write_audit_event(
         session,
         "users.password_reset",

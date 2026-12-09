@@ -16,17 +16,47 @@ class OfflineRedis:
     async def incr(self, key: str) -> int:
         raise RedisError("Redis disabled for isolated tests.")
 
-    async def expire(self, key: str, seconds: int) -> None:
+    async def get(self, key: str) -> str | None:
+        raise RedisError("Redis disabled for isolated tests.")
+
+    async def delete(self, *keys: str) -> int:
+        raise RedisError("Redis disabled for isolated tests.")
+
+    def scan_iter(self, match: str | None = None):
+        raise RedisError("Redis disabled for isolated tests.")
+
+    async def expire(self, key: str, seconds: int, nx: bool = False) -> None:
         return None
+
+    def pipeline(self, transaction: bool = True) -> "OfflinePipeline":
+        return OfflinePipeline()
 
     async def aclose(self) -> None:
         return None
+
+
+class OfflinePipeline:
+    async def __aenter__(self) -> "OfflinePipeline":
+        return self
+
+    async def __aexit__(self, *exc_info) -> None:
+        return None
+
+    def incr(self, key: str) -> "OfflinePipeline":
+        return self
+
+    def expire(self, key: str, seconds: int, nx: bool = False) -> "OfflinePipeline":
+        return self
+
+    async def execute(self) -> list:
+        raise RedisError("Redis disabled for isolated tests.")
 
 
 @pytest.fixture(autouse=True)
 def isolate_external_services(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(settings, "redis_rate_limit_fail_open", True)
     monkeypatch.setattr("app.core.rate_limit.get_redis_client", lambda: OfflineRedis())
+    monkeypatch.setattr("app.core.login_lockout.get_redis_client", lambda: OfflineRedis())
     yield
     app.dependency_overrides.clear()
 

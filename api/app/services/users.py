@@ -1,6 +1,6 @@
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
@@ -191,3 +191,11 @@ async def revoke_user_sessions(
         revoked_count += 1
     await session.flush()
     return revoked_count
+
+
+async def remove_user_passkeys(session: AsyncSession, user: User) -> int:
+    """Delete every passkey of a user, for example when their password is replaced."""
+    result = await session.execute(
+        delete(WebAuthnCredential).where(WebAuthnCredential.user_id == user.id)
+    )
+    return result.rowcount or 0

@@ -234,6 +234,8 @@ AE_NETSCOPE_AUTO_UPDATE_ENABLED=false
 AE_NETSCOPE_AUTO_UPDATE_COMMAND=
 AUTH_RATE_LIMIT_PER_MINUTE=5
 REDIS_RATE_LIMIT_FAIL_OPEN=false
+AUTH_FAILED_LOGIN_LIMIT=10
+AUTH_ACCOUNT_FAILED_LOGIN_LIMIT=100
 AUTH_LOCKOUT_MINUTES=15
 SESSION_RECORD_RETENTION_DAYS=30
 AUDIT_RETENTION_DAYS=365
@@ -549,6 +551,8 @@ SECURITY_HSTS_ENABLED=true
 SECURITY_HSTS_MAX_AGE=31536000
 AUTH_RATE_LIMIT_PER_MINUTE=5
 REDIS_RATE_LIMIT_FAIL_OPEN=false
+AUTH_FAILED_LOGIN_LIMIT=10
+AUTH_ACCOUNT_FAILED_LOGIN_LIMIT=100
 AUTH_LOCKOUT_MINUTES=15
 SESSION_RECORD_RETENTION_DAYS=30
 AUDIT_RETENTION_DAYS=365
@@ -797,6 +801,18 @@ See `SECURITY.md` for the authentication, session, and post-quantum readiness mo
 AE NetScope encrypts sensitive device details, network locations and gateways, VLAN descriptions, session metadata, audit messages, audit IPs, and persisted backups with authenticated encryption. Passwords remain one-way Argon2id hashes and session tokens are stored only as keyed hashes. IP addresses, MAC addresses, CIDRs, account identifiers, and record names remain queryable database fields; protect the PostgreSQL/SQLite volume with host-level encryption if disclosure of the full network map is in scope.
 
 Managed environments reject public placeholder secrets, insecure production cookies, missing Redis authentication, and fail-open Redis rate limiting at startup. API responses are non-cacheable, cross-site mutations are rejected, idle sessions expire, and changes to account identity or security settings revoke other sessions.
+
+Failed sign-ins are counted per account and source address: after `AUTH_FAILED_LOGIN_LIMIT` failures (10 by default), that address is locked out of that account for `AUTH_LOCKOUT_MINUTES`, so someone guessing passwords does not lock out the account owner. Unknown emails are counted the same way. A higher account-wide limit, `AUTH_ACCOUNT_FAILED_LOGIN_LIMIT` (100 by default), still locks the account against guessing from many addresses. Changing a password, or an administrator resetting it, also removes the account's passkeys; deactivating an account revokes its integration tokens.
+
+### Account Recovery
+
+If no administrator can sign in, for example because the only administrator lost their authenticator, run this inside the application container (on TrueNAS SCALE: **Apps > AE NetScope > Shell** for the `ae-netscope` container):
+
+```text
+python -m app.account_recovery_cli --email admin@example.com
+```
+
+It asks twice for a new password (at least 12 characters) and never prints it; use `--password-stdin` to pass it on standard input instead. It then reactivates the account, turns off TOTP, removes passkeys, signs the account out everywhere, revokes its integration tokens and clears its lockout. The reset is recorded in the audit history.
 
 ## Contributing
 

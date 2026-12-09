@@ -3,6 +3,7 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core import login_lockout
 from app.core.config import settings
 from app.core.security import (
     consume_password_verification_time,
@@ -21,7 +22,7 @@ from app.models.user import User
 from app.services.audit import write_audit_event
 from app.services.integrations import revoke_integration_tokens
 from app.services.mfa import MfaSecretError, decrypt_totp_secret, match_totp_counter
-from app.services.users import revoke_user_sessions
+from app.services.users import remove_user_passkeys, revoke_user_sessions
 
 
 class AuthError(Exception):
@@ -46,10 +47,35 @@ def _as_aware(value: datetime) -> datetime:
     return value
 
 
-def _record_account_failure(user: User) -> None:
-    user.failed_login_count += 1
-    if user.failed_login_count >= settings.auth_failed_login_limit:
-        user.locked_until = _now() + timedelta(minutes=settings.auth_lockout_minutes)
+async def _record_failure(
+    session: AsyncSession,
+    *,
+    email: str,
+    ip_address: str | None,
+    user: User | None,
+    account_limit: int,
+) -> None:
+    await login_lockout.record_source_failure(email, ip_address)
+    if user is None:
+        return
+    # One atomic increment, so concurrent wrong passwords cannot overwrite each other's
+    # count and slip past the lockout.
+    failed_count = (
+        await session.execute(
+            update(User)
+            .where(User.id == user.id)
+            .values(failed_login_count=User.failed_login_count + 1)
+            .returning(User.failed_login_count)
+            .execution_options(synchronize_session=False)
+        )
+    ).scalar_one()
+    if failed_count >= account_limit:
+        await session.execute(
+            update(User)
+            .where(User.id == user.id)
+            .values(locked_until=_now() + timedelta(minutes=settings.auth_lockout_minutes))
+            .execution_options(synchronize_session=False)
+        )
 
 
 async def authenticate_user(
@@ -60,11 +86,32 @@ async def authenticate_user(
     ip_address: str | None,
     totp_code: str | None = None,
 ) -> User:
-    result = await session.execute(select(User).where(User.email == email.lower()))
+    normalized_email = email.lower()
+    source = await login_lockout.source_lockout(normalized_email, ip_address)
+    # Without the per-source counters (Redis unavailable in a fail-open deployment), the
+    # account-wide counter is the only protection, so it uses the per-source limit.
+    account_limit = (
+        settings.auth_account_failed_login_limit
+        if source.available
+        else settings.auth_failed_login_limit
+    )
+    result = await session.execute(select(User).where(User.email == normalized_email))
     user = result.scalar_one_or_none()
+
+    if source.locked:
+        consume_password_verification_time(password)
+        await write_audit_event(
+            session,
+            "auth.login_locked",
+            f"Login blocked after repeated failures from this address for {normalized_email}",
+            actor_user_id=user.id if user else None,
+            ip_address=ip_address,
+        )
+        raise AccountLockedError("Account is temporarily locked.")
 
     if user is None:
         consume_password_verification_time(password)
+        await login_lockout.record_source_failure(normalized_email, ip_address)
         await write_audit_event(
             session,
             "auth.login_failed",
@@ -75,6 +122,7 @@ async def authenticate_user(
 
     if not user.is_active:
         consume_password_verification_time(password)
+        await login_lockout.record_source_failure(normalized_email, ip_address)
         await write_audit_event(
             session,
             "auth.login_blocked",
@@ -104,7 +152,13 @@ async def authenticate_user(
         user.password_hash,
     )
     if not is_valid_password:
-        _record_account_failure(user)
+        await _record_failure(
+            session,
+            email=normalized_email,
+            ip_address=ip_address,
+            user=user,
+            account_limit=account_limit,
+        )
 
         await write_audit_event(
             session,
@@ -145,7 +199,13 @@ async def authenticate_user(
             if consumed.rowcount != 1:
                 matched_counter = None
         if matched_counter is None:
-            _record_account_failure(user)
+            await _record_failure(
+                session,
+                email=normalized_email,
+                ip_address=ip_address,
+                user=user,
+                account_limit=account_limit,
+            )
             await write_audit_event(
                 session,
                 "auth.mfa_failed",
@@ -158,6 +218,7 @@ async def authenticate_user(
     user.failed_login_count = 0
     user.locked_until = None
     user.last_login_at = _now()
+    await login_lockout.clear_source_failure(normalized_email, ip_address)
 
     await write_audit_event(
         session,
@@ -319,6 +380,9 @@ async def change_user_password(
     await revoke_user_sessions(session, user, except_session_id=current_session_id)
     # Tokens issued under the old password must not outlive it.
     await revoke_integration_tokens(session, user)
+    # A passkey signs in on its own, so one added by someone who knew the old password
+    # would otherwise keep working after the change.
+    await remove_user_passkeys(session, user)
 
     await write_audit_event(
         session,
