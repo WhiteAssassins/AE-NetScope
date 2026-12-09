@@ -21,6 +21,9 @@ All notable changes to AE NetScope will be documented in this file.
 
 ### Fixed
 
+- Rejected IPv6 addresses and networks with a zone, such as `fe80::1%eth0`, and IPv4-mapped IPv6 addresses such as `::ffff:192.168.1.10`. They were stored as different records from the same address, so the duplicate check let them through, and a long zone made PostgreSQL answer with a server error.
+- Trimmed spaces around IP addresses, network CIDRs and gateways, as names already were, and treated a blank gateway as none.
+- Refused to change a network's CIDR when an assigned IP would become its network or broadcast address, and rejected backups with such IPs or gateways on import.
 - Added the **User and Group Configuration** question to the TrueNAS app. The template already used it, so installing from the TrueNAS interface failed.
 - Moved the TrueNAS app to apps library `2.3.22`, the AE NetScope `v0.3.4-alpha` image, PostgreSQL `18.7`, Valkey `9.2.1` and the current TrueNAS helper images, all pinned by digest. It still installed `v0.1.9-alpha`.
 - Limited the TrueNAS **Session TTL** question to 7 days and **Max Import JSON Size** to at least 1024 bytes, the backend's limits. Larger or smaller values stopped the app from starting.

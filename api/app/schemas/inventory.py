@@ -56,6 +56,30 @@ def normalize_mac_address(value: str) -> str:
     return ":".join(digits[index : index + 2] for index in range(0, 12, 2))
 
 
+def normalize_ip_address(value: str) -> str:
+    """Return an IP address in canonical form, as the unique key stores it."""
+    candidate = value.strip()
+    if "%" in candidate:
+        # A zone (fe80::1%eth0) names a local interface, not part of the address, and
+        # would make the same address a different record.
+        raise ValueError("Enter the IP address without a zone (the part after %).")
+    address = ipaddress.ip_address(candidate)
+    if isinstance(address, ipaddress.IPv6Address) and address.ipv4_mapped is not None:
+        raise ValueError(f"Enter IPv4-mapped addresses as IPv4: {address.ipv4_mapped}.")
+    return str(address)
+
+
+def normalize_cidr(value: str) -> str:
+    """Return a subnet in canonical CIDR form; host bits are cleared."""
+    candidate = value.strip()
+    if "%" in candidate:
+        raise ValueError("Enter the network CIDR without a zone (the part after %).")
+    network = ipaddress.ip_network(candidate, strict=False)
+    if isinstance(network, ipaddress.IPv6Network) and network.network_address.ipv4_mapped:
+        raise ValueError("Enter IPv4-mapped networks in IPv4 notation.")
+    return str(network)
+
+
 def normalize_warranty_date(value: object) -> object:
     if not isinstance(value, str):
         return value
@@ -154,14 +178,15 @@ class NetworkCreate(BaseModel):
     @field_validator("cidr")
     @classmethod
     def validate_cidr(cls, value: str) -> str:
-        return str(ipaddress.ip_network(value, strict=False))
+        return normalize_cidr(value)
 
     @field_validator("gateway")
     @classmethod
     def validate_gateway(cls, value: str | None) -> str | None:
-        if value is None:
-            return value
-        return str(ipaddress.ip_address(value))
+        # A blank gateway means none, as the form sends it.
+        if value is None or not value.strip():
+            return None
+        return normalize_ip_address(value)
 
     @model_validator(mode="after")
     def validate_gateway_in_network(self) -> "NetworkCreate":
@@ -186,14 +211,15 @@ class NetworkUpdate(BaseModel):
     def validate_cidr(cls, value: str | None) -> str | None:
         if value is None:
             return value
-        return str(ipaddress.ip_network(value, strict=False))
+        return normalize_cidr(value)
 
     @field_validator("gateway")
     @classmethod
     def validate_gateway(cls, value: str | None) -> str | None:
-        if value is None:
-            return value
-        return str(ipaddress.ip_address(value))
+        # A blank gateway means none, as the form sends it.
+        if value is None or not value.strip():
+            return None
+        return normalize_ip_address(value)
 
     @model_validator(mode="after")
     def require_non_null_fields(self) -> "NetworkUpdate":
@@ -298,9 +324,9 @@ class InterfaceCreate(BaseModel):
     @field_validator("ip_address")
     @classmethod
     def validate_ip(cls, value: str | None) -> str | None:
-        if value is None:
-            return value
-        return str(ipaddress.ip_address(value))
+        if value is None or not value.strip():
+            return None
+        return normalize_ip_address(value)
 
     @field_validator("assignment_type", mode="before")
     @classmethod
@@ -351,7 +377,7 @@ class IpAddressCreate(BaseModel):
     @field_validator("address")
     @classmethod
     def validate_address(cls, value: str) -> str:
-        return str(ipaddress.ip_address(value))
+        return normalize_ip_address(value)
 
     @field_validator("assignment_type", mode="before")
     @classmethod
@@ -370,7 +396,7 @@ class IpAddressUpdate(BaseModel):
     def validate_address(cls, value: str | None) -> str | None:
         if value is None:
             return value
-        return str(ipaddress.ip_address(value))
+        return normalize_ip_address(value)
 
     @model_validator(mode="after")
     def require_non_null_fields(self) -> "IpAddressUpdate":

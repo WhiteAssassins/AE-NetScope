@@ -69,6 +69,7 @@ from app.services.inventory import (
     interface_device_id,
     inventory_quality_report,
     ip_address_to_response,
+    ip_addresses_in_network,
     ip_addresses_outside_network,
     ip_belongs_to_network,
     is_network_or_broadcast_address,
@@ -376,6 +377,10 @@ def analyze_backup_payload(payload: dict[str, object]) -> dict[str, object]:
                 errors.append(f"Network {source_id} references a missing VLAN.")
             if item.cidr in network_cidrs.values():
                 errors.append(f"Duplicate network CIDR: {item.cidr}.")
+            if item.gateway and is_network_or_broadcast_address(item.gateway, item.cidr):
+                errors.append(
+                    f"Gateway {item.gateway} is the network or broadcast address of {item.cidr}."
+                )
             network_cidrs[source_id] = item.cidr
         except (KeyError, TypeError, ValueError, ValidationError) as exc:
             errors.append(f"Invalid network {row.get('id', '?')}: {validation_message(exc)}")
@@ -425,6 +430,10 @@ def analyze_backup_payload(payload: dict[str, object]) -> dict[str, object]:
                     strict=False,
                 ):
                     errors.append(f"IP {item.address} is outside its referenced network.")
+                elif is_network_or_broadcast_address(item.address, network_cidrs[network_id]):
+                    errors.append(
+                        f"IP {item.address} is the network or broadcast address of its network."
+                    )
             if (
                 row.get("interface_id") is not None
                 and int(row["interface_id"]) not in interface_source_ids
@@ -1094,6 +1103,19 @@ async def update_network_endpoint(
                 detail=(
                     f"{len(stranded)} assigned IP address(es) would fall outside the new "
                     "network CIDR. Reassign or remove them first."
+                ),
+            )
+        reserved = [
+            address
+            for address in await ip_addresses_in_network(session, network.id)
+            if is_network_or_broadcast_address(address, next_cidr)
+        ]
+        if reserved:
+            raise HTTPException(
+                status_code=422,
+                detail=(
+                    f"{', '.join(reserved)} would be the network or broadcast address of the "
+                    "new network CIDR. Reassign or remove them first."
                 ),
             )
 
