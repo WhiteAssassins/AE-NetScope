@@ -719,3 +719,45 @@ async def test_update_in_progress_query_matches_recent_started_runs() -> None:
         assert await session.scalar(query) is not None
     await engine.dispose()
 
+
+
+async def test_detailed_health_status_is_only_detailed_for_administrators(monkeypatch) -> None:
+    from types import SimpleNamespace
+
+    async def degraded_status():
+        return {
+            "status": "degraded",
+            "environment": "production",
+            "version": "0.3.4-alpha",
+            "checks": {
+                "database": {
+                    "status": "error",
+                    "required": True,
+                    "message": "Database check failed: OperationalError.",
+                    "message_code": "health.checkMessages.databaseError",
+                    "latency_ms": 3.0,
+                }
+            },
+        }
+
+    monkeypatch.setattr(health_route, "collect_health_status", degraded_status)
+    admin = SimpleNamespace(role="admin", must_change_password=False)
+    pending_admin = SimpleNamespace(role="admin", must_change_password=True)
+    viewer = SimpleNamespace(role="viewer", must_change_password=False)
+
+    detailed = await health_route.detailed_status(admin)
+    assert detailed["environment"] == "production"
+    assert "OperationalError" in detailed["checks"]["database"]["message"]
+    for user in (viewer, pending_admin):
+        limited = await health_route.detailed_status(user)
+        assert "environment" not in limited
+        assert "OperationalError" not in str(limited)
+        assert limited["checks"]["database"]["status"] == "error"
+
+
+async def test_public_health_summary_does_not_reveal_the_environment() -> None:
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        response = await client.get("/api/health/summary")
+
+    assert response.status_code == 200
+    assert "environment" not in response.json()
