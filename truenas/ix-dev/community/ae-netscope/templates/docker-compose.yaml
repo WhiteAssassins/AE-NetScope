@@ -50,6 +50,12 @@
 {% do c1.environment.add_env("REDIS_PASSWORD", values.ae_netscope.redis_password) %}
 {% do c1.environment.add_env("REDIS_RATE_LIMIT_FAIL_OPEN", false) %}
 {% do c1.environment.add_env("SESSION_SECRET", values.ae_netscope.session_secret) %}
+{#- Only set when filled in, so values already given as additional environment variables keep working. #}
+{% for name in ["initial_setup_token", "data_encryption_key", "data_decryption_fallback_keys", "mfa_encryption_key", "mfa_decryption_fallback_keys", "backup_encryption_key", "backup_decryption_fallback_keys"] %}
+  {% if values.ae_netscope.get(name) %}
+    {% do c1.environment.add_env(name.upper(), values.ae_netscope[name]) %}
+  {% endif %}
+{% endfor %}
 {% do c1.environment.add_env("SESSION_COOKIE_NAME", "ae_netscope_session") %}
 {% do c1.environment.add_env("SESSION_COOKIE_SECURE", values.ae_netscope.session_cookie_secure) %}
 {% do c1.environment.add_env("SESSION_COOKIE_SAMESITE", "strict") %}

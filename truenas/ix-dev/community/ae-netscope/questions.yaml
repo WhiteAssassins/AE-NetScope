@@ -61,12 +61,61 @@ questions:
             private: true
         - variable: session_secret
           label: Session Secret
-          description: Random secret used to sign AE NetScope sessions. Use at least 32 random characters. It is also the initial setup token for creating the first administrator.
+          description: "Random secret used to sign AE NetScope sessions. Use at least 32 random characters. Changing it signs everyone out. Without the dedicated encryption keys below, it also protects encrypted data and backups, so keep it stable."
           schema:
             type: string
             min_length: 32
             default: ""
             required: true
+            private: true
+        - variable: initial_setup_token
+          label: Initial Setup Token (Optional)
+          description: "One-time token for creating the first administrator, at least 16 characters. Leave empty to use a token derived from the Session Secret; the app prints it in its logs (Apps > AE NetScope > Logs) until the first administrator exists."
+          schema:
+            type: string
+            default: ""
+            private: true
+        - variable: data_encryption_key
+          label: Data Encryption Key (Optional)
+          description: "Key for sensitive inventory fields, at least 32 random characters. Recommended. Values encrypted before it was set are still read with the previous key and re-encrypted at startup."
+          schema:
+            type: string
+            default: ""
+            private: true
+        - variable: data_decryption_fallback_keys
+          label: Data Decryption Fallback Keys (Optional)
+          description: "Comma-separated previous dedicated data keys, needed only when replacing one data key with another. Remove them after the app has restarted once."
+          schema:
+            type: string
+            default: ""
+            private: true
+        - variable: mfa_encryption_key
+          label: MFA Encryption Key (Optional)
+          description: "Key for authenticator (TOTP) secrets. Recommended. Without a Data or Backup Encryption Key, it also becomes their key; values and backups encrypted before are still read with the Session Secret."
+          schema:
+            type: string
+            default: ""
+            private: true
+        - variable: mfa_decryption_fallback_keys
+          label: MFA Decryption Fallback Keys (Optional)
+          description: "Comma-separated previous dedicated MFA keys, needed only when replacing one MFA key with another."
+          schema:
+            type: string
+            default: ""
+            private: true
+        - variable: backup_encryption_key
+          label: Backup Encryption Key (Optional)
+          description: "Key for encrypted backups, at least 32 random characters. Recommended. Keep it stable: backups made with it need it. Backups made before it was set stay restorable while the Session Secret is unchanged."
+          schema:
+            type: string
+            default: ""
+            private: true
+        - variable: backup_decryption_fallback_keys
+          label: Backup Decryption Fallback Keys (Optional)
+          description: "Comma-separated previous backup keys, needed to restore backups made with an older backup key. If you change the Session Secret, keep the old one here while you may need older backups: backup files are not re-encrypted."
+          schema:
+            type: string
+            default: ""
             private: true
         - variable: app_url
           label: App URL

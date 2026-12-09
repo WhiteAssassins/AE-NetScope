@@ -25,7 +25,7 @@ The official TrueNAS catalog does not read app definitions from this repository.
 
 ## First Setup
 
-The package has no separate installation token question. AE NetScope uses the **Session Secret** question as the initial setup token, so users enter that value on the setup screen to create the first administrator. See the project README section "TrueNAS SCALE First Setup".
+Users enter the optional **Initial Setup Token** on the setup screen to create the first administrator. If it is empty, AE NetScope prints a token derived from the **Session Secret** in the app log; the Session Secret itself is not accepted. The optional encryption key questions keep data and backups readable if the Session Secret changes. See the project README section "TrueNAS SCALE First Setup".
 
 ## Upstream Checklist
 

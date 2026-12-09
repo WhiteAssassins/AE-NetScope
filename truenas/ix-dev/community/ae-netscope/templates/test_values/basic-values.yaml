@@ -9,6 +9,13 @@ ae_netscope:
   db_password: test-db-password
   redis_password: test-redis-password
   session_secret: test-session-secret-change-me-32-bytes-minimum
+  initial_setup_token: ""
+  data_encryption_key: test-data-encryption-key-32-bytes-minimum
+  data_decryption_fallback_keys: ""
+  mfa_encryption_key: test-mfa-encryption-key-32-bytes-minimum
+  mfa_decryption_fallback_keys: ""
+  backup_encryption_key: test-backup-encryption-key-32-bytes-minimum
+  backup_decryption_fallback_keys: ""
   app_url: http://127.0.0.1:30080
   session_cookie_secure: false
   security_hsts_enabled: false

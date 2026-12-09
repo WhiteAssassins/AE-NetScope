@@ -467,7 +467,7 @@ async def test_initial_setup_rejects_invalid_installation_token(monkeypatch) -> 
     await engine.dispose()
 
 
-async def test_managed_setup_uses_secure_session_secret_as_fallback(monkeypatch) -> None:
+async def test_managed_setup_uses_token_derived_from_session_secret(monkeypatch) -> None:
     engine = create_async_engine("sqlite+aiosqlite:///:memory:")
     session_factory = async_sessionmaker(engine, expire_on_commit=False)
     async with engine.begin() as connection:
@@ -483,9 +483,14 @@ async def test_managed_setup_uses_secure_session_secret_as_fallback(monkeypatch)
     monkeypatch.setattr(settings, "session_secret", setup_secret)
     app.dependency_overrides[get_session] = override_session
 
+    derived_token = settings.effective_initial_setup_token
+    assert derived_token is not None
+    assert derived_token.startswith("setup-")
+    assert setup_secret not in derived_token
+
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         setup_status = await client.get("/api/auth/setup")
-        setup_response = await client.post(
+        raw_secret_response = await client.post(
             "/api/auth/setup",
             json={
                 "email": "owner@example.com",
@@ -494,8 +499,19 @@ async def test_managed_setup_uses_secure_session_secret_as_fallback(monkeypatch)
                 "setup_token": setup_secret,
             },
         )
+        setup_response = await client.post(
+            "/api/auth/setup",
+            json={
+                "email": "owner@example.com",
+                "username": "owner",
+                "password": "first-secure-password",
+                "setup_token": derived_token,
+            },
+        )
 
     assert setup_status.json()["token_required"] is True
+    # The session secret itself must never work as the setup token.
+    assert raw_secret_response.status_code == 403
     assert setup_response.status_code == 200
     app.dependency_overrides.clear()
     await engine.dispose()
@@ -695,7 +711,7 @@ async def test_truenas_style_initial_setup(monkeypatch, email, token_suffix) -> 
                     "email": email,
                     "username": "admin",
                     "password": "a-long-password-123",
-                    "setup_token": secret + token_suffix,
+                    "setup_token": settings.effective_initial_setup_token + token_suffix,
                 },
             )
             assert setup.status_code == 200, setup.text
@@ -735,3 +751,56 @@ def test_account_emails_accept_local_network_domains(email, valid) -> None:
     else:
         with pytest.raises(ValidationError):
             LoginRequest(email=email, password="x")
+
+
+async def test_startup_prints_derived_setup_token_only_while_setup_is_pending(
+    monkeypatch, capsys
+) -> None:
+    from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
+    from app import main as main_module
+    from app.core.config import settings
+    from app.db.base import Base
+
+    monkeypatch.setattr(settings, "app_env", "truenas")
+    monkeypatch.setattr(settings, "initial_setup_token", None)
+    monkeypatch.setattr(settings, "session_secret", "managed-installation-secret-at-least-32-bytes")
+    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    async with engine.begin() as connection:
+        await connection.run_sync(Base.metadata.create_all)
+    monkeypatch.setattr(main_module, "SessionLocal", factory)
+    try:
+        await main_module.announce_pending_initial_setup()
+        pending_output = capsys.readouterr().err
+        assert settings.effective_initial_setup_token in pending_output
+        assert settings.session_secret not in pending_output
+
+        async with factory() as session:
+            session.add(
+                User(
+                    email="owner@example.com",
+                    username="owner",
+                    password_hash="unused",
+                    role="admin",
+                )
+            )
+            await session.commit()
+        await main_module.announce_pending_initial_setup()
+        assert capsys.readouterr().err == ""
+    finally:
+        await engine.dispose()
+
+
+def test_setup_token_cli_prints_the_effective_token(monkeypatch, capsys) -> None:
+    from app import setup_token_cli
+    from app.core.config import settings
+
+    monkeypatch.setattr(settings, "app_env", "truenas")
+    monkeypatch.setattr(settings, "initial_setup_token", None)
+    monkeypatch.setattr(settings, "session_secret", "managed-installation-secret-at-least-32-bytes")
+    assert setup_token_cli.main() == 0
+    assert capsys.readouterr().out.strip() == settings.effective_initial_setup_token
+
+    monkeypatch.setattr(settings, "session_secret", "change-me-placeholder")
+    assert setup_token_cli.main() == 1

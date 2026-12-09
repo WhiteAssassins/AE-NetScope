@@ -4,6 +4,13 @@ All notable changes to AE NetScope will be documented in this file.
 
 ## Unreleased
 
+### Security
+
+- Stopped accepting `SESSION_SECRET` as the initial setup token. Without `INITIAL_SETUP_TOKEN`, AE NetScope now derives a one-time token from the session secret and prints it in the application log at startup while no administrator exists, or with `python -m app.setup_token_cli`. The session secret, which also signs sessions and backs the encryption keys, is no longer typed into a browser.
+- Added optional TrueNAS questions for the initial setup token and for dedicated data, MFA and backup encryption keys with their fallback keys, so changing the Session Secret no longer has to make encrypted data and backups unreadable.
+- Warned at startup, outside local development, when encryption keys still fall back to `SESSION_SECRET`.
+- Kept the keys that data and backups used to fall back to (`MFA_ENCRYPTION_KEY`, `SESSION_SECRET`) as decryption candidates, so setting a dedicated key, or only the MFA key, no longer makes existing encrypted fields or older backups unreadable.
+
 ### Fixed
 
 - Added the **User and Group Configuration** question to the TrueNAS app. The template already used it, so installing from the TrueNAS interface failed.

@@ -1,3 +1,5 @@
+import hashlib
+import hmac
 from functools import cached_property
 from pathlib import Path
 from urllib.parse import quote
@@ -118,6 +120,10 @@ class Settings(BaseSettings):
         values = [
             self.effective_data_encryption_key,
             *(item.strip() for item in self.data_decryption_fallback_keys.split(",")),
+            # Keys the data key used to fall back to, so setting a dedicated key (or only
+            # the MFA key) keeps older values readable until startup re-encrypts them.
+            self.mfa_encryption_key,
+            self.session_secret,
         ]
         return list(dict.fromkeys(item for item in values if item))
 
@@ -126,6 +132,10 @@ class Settings(BaseSettings):
         values = [
             self.effective_backup_encryption_key,
             *(item.strip() for item in self.backup_decryption_fallback_keys.split(",")),
+            # Backups made before a dedicated key was set stay restorable.
+            self.data_encryption_key,
+            self.mfa_encryption_key,
+            self.session_secret,
         ]
         return list(dict.fromkeys(item for item in values if item))
 
@@ -175,8 +185,36 @@ class Settings(BaseSettings):
             "change-me-"
         )
         if self.app_env != "local" and len(session_secret) >= 32 and not unsafe_placeholder:
-            return session_secret
+            # Derived, never the secret itself: the token is typed into a browser, often
+            # over plain HTTP, and the session secret also signs sessions and backs the
+            # encryption keys. The startup log prints it while setup is pending.
+            digest = hmac.new(
+                session_secret.encode("utf-8"),
+                b"AE NetScope initial setup token v1",
+                hashlib.sha256,
+            ).hexdigest()
+            return f"setup-{digest[:32]}"
         return None
+
+    @property
+    def initial_setup_token_is_derived(self) -> bool:
+        return not self.initial_setup_token and self.effective_initial_setup_token is not None
+
+    @property
+    def encryption_keys_derived_from_session_secret(self) -> list[str]:
+        """Name the encryption keys that fall back to SESSION_SECRET."""
+        derived = []
+        if not self.data_encryption_key and not self.mfa_encryption_key:
+            derived.append("DATA_ENCRYPTION_KEY")
+        if not self.mfa_encryption_key:
+            derived.append("MFA_ENCRYPTION_KEY")
+        if (
+            not self.backup_encryption_key
+            and not self.data_encryption_key
+            and not self.mfa_encryption_key
+        ):
+            derived.append("BACKUP_ENCRYPTION_KEY")
+        return derived
 
     @cached_property
     def effective_hsts_enabled(self) -> bool:
