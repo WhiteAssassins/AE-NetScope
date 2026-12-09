@@ -202,6 +202,8 @@ def test_backup_encryption_key_prefers_dedicated_key_and_supports_fallbacks() ->
         "backup-encryption-key-with-at-least-32-characters",
         "old-key-one",
         "old-key-two",
+        "mfa-encryption-key-with-at-least-32-characters",
+        "session-secret-with-at-least-32-random-characters",
     ]
 
 
@@ -255,3 +257,26 @@ def test_encryption_keys_report_their_session_secret_fallback() -> None:
         backup_encryption_key="b" * 32,
     )
     assert dedicated.encryption_keys_derived_from_session_secret == []
+
+
+def test_setting_only_the_mfa_key_keeps_data_and_backups_readable() -> None:
+    from app.services.backups import decrypt_backup_bytes, encrypt_backup_bytes
+    from app.services.data_protection import decrypt_sensitive_text, encrypt_sensitive_text
+
+    secret = "managed-installation-secret-at-least-32-bytes"
+    before = Settings(_env_file=None, app_env="truenas", session_secret=secret)
+    after = Settings(
+        _env_file=None,
+        app_env="truenas",
+        session_secret=secret,
+        mfa_encryption_key="m" * 32,
+    )
+    # Setting the MFA key moves the data and backup keys off the session secret...
+    assert after.effective_data_encryption_key != before.effective_data_encryption_key
+    assert after.effective_backup_encryption_key != before.effective_backup_encryption_key
+
+    # ...but values encrypted under the old keys can still be read.
+    field = encrypt_sensitive_text("rack 4", key_material=before.effective_data_encryption_key)
+    assert decrypt_sensitive_text(field, key_materials=after.data_decryption_keys) == "rack 4"
+    backup = encrypt_backup_bytes(b"{}", key_material=before.effective_backup_encryption_key)
+    assert decrypt_backup_bytes(backup, key_materials=after.backup_decryption_keys) == b"{}"

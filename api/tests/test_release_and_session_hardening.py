@@ -69,12 +69,13 @@ async def test_unreadable_protected_data_explains_the_missing_key(
     monkeypatch,
 ) -> None:
     client, csrf = inventory_client
+    monkeypatch.setattr(settings, "data_encryption_key", "y" * 40)
     await client.post(
         "/api/inventory/vlans",
         headers={"X-CSRF-Token": csrf},
         json={"vlan_id": 10, "name": "Core", "description": "Rack A"},
     )
-    # The key that encrypted the description is no longer configured.
+    # The dedicated key that encrypted the description is no longer configured.
     monkeypatch.setattr(settings, "data_encryption_key", "z" * 40)
     monkeypatch.setattr(settings, "data_decryption_fallback_keys", "")
 

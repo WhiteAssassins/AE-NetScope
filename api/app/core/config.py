@@ -120,6 +120,10 @@ class Settings(BaseSettings):
         values = [
             self.effective_data_encryption_key,
             *(item.strip() for item in self.data_decryption_fallback_keys.split(",")),
+            # Keys the data key used to fall back to, so setting a dedicated key (or only
+            # the MFA key) keeps older values readable until startup re-encrypts them.
+            self.mfa_encryption_key,
+            self.session_secret,
         ]
         return list(dict.fromkeys(item for item in values if item))
 
@@ -128,6 +132,10 @@ class Settings(BaseSettings):
         values = [
             self.effective_backup_encryption_key,
             *(item.strip() for item in self.backup_decryption_fallback_keys.split(",")),
+            # Backups made before a dedicated key was set stay restorable.
+            self.data_encryption_key,
+            self.mfa_encryption_key,
+            self.session_secret,
         ]
         return list(dict.fromkeys(item for item in values if item))
 

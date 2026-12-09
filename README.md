@@ -352,7 +352,7 @@ Use the **Initial Setup Token** you entered when installing the app. If you left
 2. Open the AE NetScope web UI and paste it into **Initial setup token**.
 3. Enter the administrator email, username, and a password of at least 12 characters.
 
-The TrueNAS app also offers optional **Data**, **MFA** and **Backup Encryption Key** fields. Set them on new installations so that changing the Session Secret later only signs everyone out. Without them, those keys fall back to the Session Secret, and changing it makes encrypted fields, authenticator secrets and backups unreadable unless the old value is added to the matching **Decryption Fallback Keys** field. When adding a dedicated key to an existing installation, put the current Session Secret in the matching fallback field, restart once so existing values are re-encrypted, then clear the fallback (keep it for backups made before the change).
+The TrueNAS app also offers optional **Data**, **MFA** and **Backup Encryption Key** fields. Set them so that changing the Session Secret later only signs everyone out. Without them, those keys fall back to the Session Secret, and changing it makes encrypted fields, authenticator secrets and backups unreadable. Adding a dedicated key to an existing installation is safe: values and backups encrypted before are still read with the keys they used, and startup re-encrypts existing values with the new key. Restart once with the old Session Secret still in place before changing it. The **Decryption Fallback Keys** fields are only needed when replacing one dedicated key with another.
 
 The setup token is only needed once. After the first administrator exists, the setup screen is no longer shown.
 
