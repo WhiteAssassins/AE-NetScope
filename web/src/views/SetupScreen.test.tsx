@@ -107,7 +107,7 @@ describe("SetupScreen", () => {
     vi.stubGlobal("fetch", fetchMock);
     render(<SetupScreen tokenRequired onSetupComplete={vi.fn()} />);
 
-    expect(screen.getByLabelText("Initial setup token")).toHaveAccessibleDescription(/Session Secret/);
+    expect(screen.getByLabelText("Initial setup token")).toHaveAccessibleDescription(/prints a one-time token in its log/);
     await user.type(screen.getByLabelText("Initial setup token"), "  installation-token  ");
     await user.type(screen.getByLabelText("Administrator email"), "owner@example.com");
     await user.type(screen.getByLabelText("Password"), "first-secure-password");
@@ -115,7 +115,7 @@ describe("SetupScreen", () => {
     await user.click(screen.getByRole("button", { name: "Create administrator" }));
 
     expect(await screen.findByText(
-      "The initial setup token is not valid. On TrueNAS SCALE, use the app's Session Secret.",
+      "The initial setup token is not valid. Use INITIAL_SETUP_TOKEN or the token printed in the app log; the session secret itself is not accepted.",
     )).toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledWith(
       expect.stringContaining("/auth/setup"),
