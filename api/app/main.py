@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import sys
 from contextlib import asynccontextmanager, suppress
 from pathlib import Path
 
@@ -27,8 +28,29 @@ from app.services.maintenance import (
     run_periodic_cleanup,
 )
 from app.services.mfa import migrate_totp_secrets_to_primary_key
+from app.services.setup import initial_setup_required
 
 logger = logging.getLogger(__name__)
+
+
+async def announce_pending_initial_setup() -> None:
+    """Print the derived setup token while the first administrator is missing."""
+    if not settings.initial_setup_token_is_derived:
+        return
+    try:
+        async with SessionLocal() as session:
+            pending = await initial_setup_required(session)
+    except Exception as exc:
+        logger.warning("Could not check whether initial setup is pending: %s", exc)
+        return
+    if pending:
+        # Printed, not logged: application logging is not configured to show INFO.
+        print(
+            "AE NetScope initial setup is pending. Enter this one-time setup token on the "
+            f"setup screen: {settings.effective_initial_setup_token}",
+            file=sys.stderr,
+            flush=True,
+        )
 
 
 @asynccontextmanager
@@ -51,10 +73,19 @@ async def lifespan(_app: FastAPI):
             "DATA_ENCRYPTION_KEY is not set; sensitive inventory fields use a "
             "domain-separated key derived from MFA_ENCRYPTION_KEY or SESSION_SECRET."
         )
+    derived_keys = settings.encryption_keys_derived_from_session_secret
+    if derived_keys and settings.app_env not in {"local", "test"}:
+        logger.warning(
+            "%s fall back to SESSION_SECRET. Changing SESSION_SECRET will make encrypted "
+            "data, authenticator secrets and backups unreadable unless the old value is "
+            "added to the matching *_DECRYPTION_FALLBACK_KEYS. Set dedicated keys.",
+            ", ".join(derived_keys),
+        )
     async with SessionLocal() as session:
         await migrate_totp_secrets_to_primary_key(session)
         await migrate_sensitive_fields_to_primary_key(session)
         await session.commit()
+    await announce_pending_initial_setup()
     try:
         async with SessionLocal() as session:
             await purge_expired_records(session)
